@@ -1,0 +1,96 @@
+# Lang Graph Agent Configuration
+
+input_schema:
+  type: object
+  properties:
+    customer_name:
+      type: string
+    email:
+      type: string
+    query:
+      type: string
+    priority:
+      type: integer
+    ticket_id:
+      type: string
+  required:
+    - customer_name
+    - email
+    - query
+    - priority
+    - ticket_id
+
+stages:
+  - name: intake
+    mode: deterministic
+    nodes: []
+  
+  - name: understand
+    mode: deterministic
+    nodes:
+      - tool: common.parse_request_text
+        args: {"text": "$messages[-1].content"}
+      - tool: atlas.extract_entities
+        args: {"text": "$messages[-1].content"}
+
+  - name: prepare
+    mode: deterministic
+    nodes:
+      - tool: common.normalize_fields
+        args: {"ticket_id": "$payload.ticket_id"}
+      - tool: atlas.enrich_records
+        args: {"payload": "$payload"}
+      - tool: common.add_flags_calculations
+        args: {"priority": "$payload.priority"}
+
+  - name: ask
+    mode: deterministic
+    nodes:
+      - tool: atlas.clarify_question
+        args: {"payload": "$payload"}
+
+  - name: wait
+    mode: deterministic
+    nodes:
+      - tool: atlas.extract_answer
+        args: {"answer": "$human_input"}
+
+  - name: retrieve
+    mode: deterministic
+    nodes:
+      - tool: atlas.knowledge_base_search
+        args: {"query": "$messages[-1].content"}
+
+  - name: decide
+    mode: deterministic
+    nodes:
+      - tool: common.solution_evaluation
+        args: {"options": ["option1", "option2"]}
+      - tool: atlas.escalation_decision
+        args: {"score": "$payload.score"}
+
+  - name: update
+    mode: deterministic
+    nodes:
+      - tool: atlas.update_ticket
+        args: {"payload": "$payload"}
+      - tool: atlas.close_ticket
+        args: {"payload": "$payload"}
+
+  - name: create
+    mode: deterministic
+    nodes:
+      - tool: common.response_generation
+        args: {"payload": "$payload"}
+
+  - name: do
+    mode: deterministic
+    nodes:
+      - tool: atlas.execute_api_calls
+        args: {"payload": "$payload"}
+      - tool: atlas.trigger_notifications
+        args: {"payload": "$payload"}
+
+  - name: complete
+    mode: deterministic
+    nodes: []
